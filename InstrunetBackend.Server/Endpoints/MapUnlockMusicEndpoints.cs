@@ -35,7 +35,7 @@ public static class MapUnlockMusicEndpoints
                 var f = File.ReadAllBytes(fileName);
                 context.Response.Headers.ContentDisposition = $"attachment;filename=\"{Uri.EscapeDataString(fileName)}\"";
                 
-                return Results.File(f, fileDownloadName: fileName);
+                return Results.File(f);
             }
             finally
             {
