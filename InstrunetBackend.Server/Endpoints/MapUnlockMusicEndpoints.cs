@@ -33,7 +33,7 @@ public static class MapUnlockMusicEndpoints
                 if (p.ExitCode != 0) return Results.BadRequest(new { message = "Decryption failed." });
                 var fileName = Directory.EnumerateFiles(outputDir).ToList()[0];
                 var f = File.ReadAllBytes(fileName);
-                context.Response.Headers.ContentDisposition = $"attachment";
+                context.Response.Headers.ContentDisposition = $"attachment;filename=\"{Uri.EscapeDataString(fileName)}\"";
                 
                 return Results.File(f, fileDownloadName: fileName);
             }
