@@ -1,5 +1,6 @@
 ﻿using System.Diagnostics;
 using System.Reflection;
+using AXExpansion.AspNetCore;
 using InstrunetBackend.Server.IndependantModels.HttpPayload;
 using Microsoft.AspNetCore.Mvc;
 
@@ -9,7 +10,7 @@ public static class MapUnlockMusicEndpoints
 {
     public static RouteGroupBuilder MapSubmit(this RouteGroupBuilder app)
     {
-        app.MapPost("/decrypterSubmit", ([FromBody] UnlockMusicSubmitPayload decrypterSubmitPayload) =>
+        app.MapPost("/decrypterSubmit", ([FromForm] IFormFile file, HttpContext context) =>
         {
             var inputDir = "./tmp/unlock-music/input";
             var outputDir = "./tmp/unlock-music/output";
@@ -17,14 +18,14 @@ public static class MapUnlockMusicEndpoints
             var uuid = Guid.NewGuid().ToString();
             try
             {
-                File.WriteAllBytes($"{inputDir}/{uuid}_{decrypterSubmitPayload.FileName}",
-                    decrypterSubmitPayload.FileInDataUri.DataUrlToByteArray());
+                File.WriteAllBytes($"{inputDir}/{uuid}_{file.FileName}",
+                    file.ReadToByteArray());
                 using var p = new Process
                 {
                     StartInfo = new ProcessStartInfo
                     {
                         FileName = $"{Program.UM}um.exe",
-                        Arguments = $"-o {outputDir} -i \"{inputDir}/{uuid}_{decrypterSubmitPayload.FileName}\""
+                        Arguments = $"-o {outputDir} -i \"{inputDir}/{uuid}_{file.FileName}\""
                     }
                 };
                 p.Start();
@@ -32,20 +33,17 @@ public static class MapUnlockMusicEndpoints
                 if (p.ExitCode != 0) return Results.BadRequest(new { message = "Decryption failed." });
                 var fileName = Directory.EnumerateFiles(outputDir).ToList()[0];
                 var f = File.ReadAllBytes(fileName);
-
-                return Results.Json(new
-                {
-                    data = "data:application/octet-stream;base64," + Convert.ToBase64String(f),
-                    fileName
-                });
+                context.Response.Headers.ContentDisposition = $"attachment;filename={fileName}";
+                
+                return Results.File(f, fileDownloadName: fileName);
             }
             finally
             {
                 Directory.Delete(outputDir, true);
-                File.Delete($"{inputDir}/{uuid}_{decrypterSubmitPayload.FileName}");
+                File.Delete($"{inputDir}/{uuid}_{file.FileName}");
                 GC.Collect();
             }
-        });
+        }).DisableAntiforgery();
         return app;
     }
 

@@ -2,6 +2,5 @@
 
 public class UnlockMusicSubmitPayload
 {
-    public required string FileInDataUri { get; set; }
-    public required string FileName { get; set; }
+    public required IFormFile FileInBinary { get; set; }
 }
