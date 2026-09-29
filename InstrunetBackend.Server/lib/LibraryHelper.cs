@@ -14,6 +14,7 @@ namespace InstrunetBackend.Server.lib;
 
 public static class LibraryHelper
 {
+    public static List<(string? uuid, string? name)> ConcurrentPitchProcesses { get; } = []; 
     /// <summary>
     ///     Creates a new instance of <see cref="WebPEncoderBuilder" /> configured for the current operating system and
     ///     architecture, if supported.
@@ -92,14 +93,17 @@ public static class LibraryHelper
     ///     The number of semitones to shift the pitch. Positive values increase the pitch; negative values decrease it.
     ///     Fractional values are supported.
     /// </param>
+    /// <param name="uuid">optional uuid for later list store. </param>
+    /// <param name="name">optional name for later list store. </param>
     /// <returns>
     ///     A memory stream containing the pitch-shifted audio in MP3 format. The returned stream is positioned at the
     ///     beginning.
     /// </returns>
-    public static MemoryStream ToPitched(this Stream file, double pitch)
+    public static MemoryStream ToPitched(this Stream file, double pitch,string? uuid = null, string? name = null)
     {
         try
         {
+            ConcurrentPitchProcesses.Add((uuid, name));
             using var reader = new Mp3FileReaderBase(file, wf => new Mp3FrameDecompressor(wf));
             var p = new SmbPitchShiftingSampleProvider(reader.ToSampleProvider());
 
@@ -117,13 +121,14 @@ public static class LibraryHelper
             FFMpegArguments.FromPipeInput(new StreamPipeSource(memoryStream), o => o.WithAudioCodec("pcm_f32le"))
                 .OutputToPipe(new StreamPipeSink(outputMp3Stream),
                     o => o.WithAudioCodec("mp3").ForceFormat("mp3").WithAudioBitrate(320000))
-                .NotifyOnError(i => Console.WriteLine(i)).NotifyOnOutput(Console.WriteLine)
+                .NotifyOnError(Console.WriteLine).NotifyOnOutput(Console.WriteLine)
                 .WithLogLevel(FFMpegLogLevel.Warning).ProcessSynchronously();
             return outputMp3Stream;
         }
         finally
         {
             file.Position = 0;
+            ConcurrentPitchProcesses.RemoveAll(i => i.uuid == uuid);
         }
     }
 
@@ -142,11 +147,13 @@ public static class LibraryHelper
     ///     the
     ///     pitch; values less than 1.0 decrease it.
     /// </param>
+    /// <param name="uuid">optional uuid for later list store. </param>
+    /// <param name="name">optional name for later list store. </param>
     /// <returns>A MemoryStream containing the audio data with the adjusted pitch.</returns>
-    public static MemoryStream ToPitched(this byte[] file, double pitch)
+    public static MemoryStream ToPitched(this byte[] file, double pitch, string? uuid = null, string? name = null)
     {
         var mStream = new MemoryStream(file);
-        var mStreamProcessed = mStream.ToPitched(pitch);
+        var mStreamProcessed = mStream.ToPitched(pitch, uuid, name);
         mStream.Dispose();
         return mStreamProcessed;
     }

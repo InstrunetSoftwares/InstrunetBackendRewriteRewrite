@@ -237,7 +237,7 @@ internal class Program
         {
             builder.Services.AddSingleton<List<QueueContext>>();
         }
-        // Cors
+// Cors
         builder.Services.AddCors(o =>
         {
             o.AddPolicy("All", p =>

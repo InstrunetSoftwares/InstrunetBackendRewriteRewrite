@@ -29,7 +29,11 @@ public class ConsoleService
                     case "queue":
                         Console.WriteLine("Currently running: ");
                         foreach (var queueContext in queue) Console.WriteLine(queueContext.Name);
-
+                        Console.WriteLine("Currently running pitch: ");
+                        foreach (var concurrentPitchProcess in LibraryHelper.ConcurrentPitchProcesses)
+                        {
+                            Console.WriteLine(concurrentPitchProcess.uuid + " - " + concurrentPitchProcess.name);
+                        }
                         break;
                     case "cache":
                         if (app.Services.GetService<List<QueueContext>>() is { } entryCache)

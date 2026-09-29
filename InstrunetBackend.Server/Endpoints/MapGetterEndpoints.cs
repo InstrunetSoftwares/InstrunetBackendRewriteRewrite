@@ -25,9 +25,9 @@ public static class MapGetterEndpoints
 
             if (pitch.HasValue)
             {
-                var data = dbContext.InstrunetEntries.FirstOrDefault(i => i.Uuid == id)?.Databinary;
-                if (data is null) return Results.NotFound();
-                using var memStream = data.ToPitched((double)pitch);
+                var data = dbContext.InstrunetEntries.Select(i=>new{i.Uuid, i.SongName, i.Databinary}).FirstOrDefault(i => i.Uuid == id);
+                if (data?.Databinary is null) return Results.NotFound();
+                using var memStream = data.Databinary.ToPitched((double)pitch, data.Uuid, data.SongName);
                 context.Response.Headers["Content-Disposition"] = "attachment; filename=\"Processed.mp3\"";
                 var dataProcessed = memStream.ToArray();
                 return Results.File(dataProcessed, "audio/mp3", enableRangeProcessing: IfRange());
