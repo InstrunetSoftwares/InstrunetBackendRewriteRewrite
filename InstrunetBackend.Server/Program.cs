@@ -17,14 +17,19 @@ using Microsoft.EntityFrameworkCore;
 
 namespace InstrunetBackend.Server;
 
-internal class Program
+internal static class Program
 {
     public static readonly string LibraryCommon = "./lib-runtime/";
     public static string CWebP = LibraryCommon + "cwebp/";
     public static string UM = LibraryCommon + "unlock-music/";
-
+    public static readonly HttpClient StaticHttpClient;
     private static ConsoleService? ConsoleService;
 
+    static Program()
+    {
+        StaticHttpClient = new HttpClient();
+        StaticHttpClient.Timeout = Timeout.InfiniteTimeSpan;
+    }
     public static Action<object?, EventArgs>? CleanupHandler
     {
         get
@@ -36,7 +41,7 @@ internal class Program
     }
 
     private static (ObservableCollection<QueueContext>, ObservableCollection<SttProcessContext>?, List<MessageModel>)
-        Initialize()
+        Initialize(WebApplication app)
     {
         var queue = new ObservableCollection<QueueContext>();
         queue.CollectionChanged += (_, e) =>
@@ -50,19 +55,45 @@ internal class Program
                         {
                             Console.WriteLine("Task Fired. ");
                             if (!newItem.CancellationToken.IsCancellationRequested)
-                            {
-                                using var client = new HttpClient();
-                                client.Timeout = Timeout.InfiniteTimeSpan;
-                                client.BaseAddress = new Uri("http://localhost:8201");
+                            {   
+                               
                                 using var formContent = new MultipartFormDataContent();
                                 formContent.Add(new ByteArrayContent(newItem.File), "stuff", "uploadfile");
                                 using var s = Assembly.GetExecutingAssembly()
                                     .GetManifestResourceStream("InstrunetBackend.Server.PROCESS_KEY");
                                 using var keyMs = new MemoryStream();
-                                s.CopyToAsync(keyMs);
+                                s.CopyTo(keyMs);
                                 var key = Encoding.UTF8.GetString(keyMs.ToArray()).Trim();
                                 Console.WriteLine($"Loaded key: {key}");
-                                using var res = client.PostAsync($"api/process?remoteKey={key}&kind={newItem.Kind}",
+                                UriBuilder uri = new UriBuilder($"http://localhost:8201/api/process?remoteKey={key}&kind={newItem.Kind}"); 
+                                if (app.Configuration["ProcessorList"]?.Split(';') is { } list)
+                                {
+                                    foreach (var proc in list)
+                                    {
+                                        Console.WriteLine($"Checking processor {proc}...");
+                                        try
+                                        {
+                                            using var cancellationTokenSource = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                                            using var resp = StaticHttpClient
+                                                .GetAsync(new Uri(new Uri(proc), "api/ping"),
+                                                    cancellationTokenSource.Token)
+                                                .GetAwaiter().GetResult();
+                                            if (resp.IsSuccessStatusCode)
+                                            {
+                                                Console.WriteLine($"Using processor {proc}.");
+                                                uri.Scheme = new Uri(proc).Scheme;
+                                                uri.Host = new Uri(proc).Host;
+                                                uri.Port = new Uri(proc).Port;
+                                                break;
+                                            }
+                                        }
+                                        catch (Exception)
+                                        {
+                                            // ignored
+                                        }
+                                    }
+                                }
+                                using var res = StaticHttpClient.PostAsync(uri.Uri,
                                     formContent, newItem.CancellationToken.Token).GetAwaiter().GetResult();
                                 if (!res.IsSuccessStatusCode)
                                 {
@@ -212,7 +243,6 @@ internal class Program
 
     public static void Main(string[] args)
     {
-        var res = Initialize();
 
         var builder = WebApplication.CreateBuilder(args);
         builder.Services.AddResponseCompression(o =>
@@ -268,8 +298,9 @@ internal class Program
         builder.Services.AddAuthorization();
         // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
         builder.Services.AddOpenApi();
+        
         var app = builder.Build();
-
+        var res = Initialize(app);
         //app.UseRateLimiter(); 
 
         // Configure the HTTP request pipeline.
